@@ -4,6 +4,7 @@
 #include <debug.h>
 #include <list.h>
 #include <stdint.h>
+#include "threads/fixed-point.h"
 
 /* States in a thread's life cycle. */
 enum thread_status
@@ -100,6 +101,11 @@ struct thread
     struct list locks;                  /* List of locks held by this thread. */
     struct lock *lock_waiting;          /* The lock this thread is waiting for. */
     /* -------------------------------- */
+
+    /* --- MLFQS FIELDS --- */
+    int nice;               /* Thread's nice value (-20 to 20) */
+    int recent_cpu;         /* Recent CPU usage (Fixed-point format) */
+/* -------------------- */
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */
@@ -145,4 +151,8 @@ void thread_set_nice (int);
 int thread_get_recent_cpu (void);
 int thread_get_load_avg (void);
 void thread_update_priority (struct thread *t);
+/* MLFQS Functions */
+void thread_mlfqs_increment_recent_cpu (void);
+void thread_mlfqs_update_load_avg_and_recent_cpu (void);
+void thread_mlfqs_update_priority_all (void);
 #endif /* threads/thread.h */

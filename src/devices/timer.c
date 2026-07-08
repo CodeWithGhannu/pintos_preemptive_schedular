@@ -176,10 +176,30 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
-  thread_check_wakeup(ticks);
   thread_tick ();
-}
+  
+  /* Phase 1: Wake up sleeping threads */
+  thread_check_wakeup (ticks);
 
+  /* Phase 4: MLFQS Scheduling Logic */
+  if (thread_mlfqs)
+    {
+      /* 1. Every tick: Increment recent_cpu for the running thread */
+      thread_mlfqs_increment_recent_cpu ();
+
+      /* 2. Every second: Update load_avg and recent_cpu for all threads */
+      if (ticks % TIMER_FREQ == 0)
+        {
+          thread_mlfqs_update_load_avg_and_recent_cpu ();
+        }
+
+      /* 3. Every 4 ticks: Update priorities for all threads */
+      if (ticks % 4 == 0)
+        {
+          thread_mlfqs_update_priority_all ();
+        }
+    }
+}
 /* Returns true if LOOPS iterations waits for more than one timer
    tick, otherwise false. */
 static bool

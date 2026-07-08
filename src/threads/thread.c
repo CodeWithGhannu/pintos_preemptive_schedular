@@ -40,6 +40,8 @@ static struct thread *initial_thread;
 
 /* Lock used by allocate_tid(). */
 static struct lock tid_lock;
+/* MLFQS: System-wide load average (Fixed-point format) */
+int load_avg;
 
 /* Stack frame for kernel_thread(). */
 struct kernel_thread_frame 
@@ -696,5 +698,70 @@ thread_resort_waiters (struct thread *t)
         /* Re-sort the semaphore's list of waiters */
         list_sort (&t->lock_waiting->semaphore.waiters, 
                    thread_priority_greater, NULL);
+    }
+}
+/* MLFQS: Increment recent_cpu for the running thread. */
+void 
+thread_mlfqs_increment_recent_cpu (void)
+{
+  struct thread *cur = thread_current ();
+  if (cur != idle_thread)
+    {
+      cur->recent_cpu = FP_ADD_MIX (cur->recent_cpu, 1);
+    }
+}
+/* MLFQS: Update load_avg and recent_cpu for all threads (Once per second). */
+void 
+thread_mlfqs_update_load_avg_and_recent_cpu (void)
+{
+  struct list_elem *e;
+  
+  /* 1. Calculate ready_threads (threads in ready_list + running thread) */
+  int ready_threads = list_size (&ready_list);
+  if (thread_current () != idle_thread)
+    ready_threads++;
+
+  /* 2. Update load_avg = (59/60) * load_avg + (1/60) * ready_threads */
+  int term1 = FP_DIV_MIX (FP_MULT_MIX (load_avg, 59), 60);
+  int term2 = FP_DIV_MIX (INT_TO_FP (ready_threads), 60);
+  load_avg = FP_ADD (term1, term2);
+
+  /* 3. Update recent_cpu for every thread */
+  for (e = list_begin (&all_list); e != list_end (&all_list); e = list_next (e))
+    {
+      struct thread *t = list_entry (e, struct thread, allelem);
+      if (t != idle_thread)
+        {
+          /* recent_cpu = (2*load_avg)/(2*load_avg+1) * recent_cpu + nice */
+          int load_avg_2 = FP_MULT_MIX (load_avg, 2);
+          int coefficient = FP_DIV (load_avg_2, FP_ADD_MIX (load_avg_2, 1));
+          
+          t->recent_cpu = FP_ADD_MIX (FP_MULT (coefficient, t->recent_cpu), t->nice);
+        }
+    }
+}
+/* MLFQS: Update priority for all threads (Every 4 ticks). */
+void 
+thread_mlfqs_update_priority_all (void)
+{
+  struct list_elem *e;
+  
+  for (e = list_begin (&all_list); e != list_end (&all_list); e = list_next (e))
+    {
+      struct thread *t = list_entry (e, struct thread, allelem);
+      if (t != idle_thread)
+        {
+          /* priority = PRI_MAX - (recent_cpu / 4) - (nice * 2) */
+          int recent_cpu_div_4 = FP_TO_INT_ZERO (FP_DIV_MIX (t->recent_cpu, 4));
+          int nice_term = t->nice * 2;
+          
+          int new_priority = PRI_MAX - recent_cpu_div_4 - nice_term;
+          
+          /* Clamp priority between PRI_MIN (0) and PRI_MAX (63) */
+          if (new_priority > PRI_MAX) new_priority = PRI_MAX;
+          if (new_priority < PRI_MIN) new_priority = PRI_MIN;
+          
+          t->priority = new_priority;
+        }
     }
 }
