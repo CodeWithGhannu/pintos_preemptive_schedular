@@ -195,9 +195,23 @@ lock_acquire (struct lock *lock)
   ASSERT (lock != NULL);
   ASSERT (!intr_context ());
   ASSERT (!lock_held_by_current_thread (lock));
+  /* --- PRIORITY DONATION LOGIC --- */
+  if (lock->holder != NULL) 
+    {
+      struct thread *cur = thread_current ();
+      
+      /* Record the lock the current thread is waiting for */
+      cur->lock_waiting = lock;
+      
+      /* Donate priority to the holder of the lock */
+      thread_donate_priority (lock->holder);
+    }
+  /* ------------------------------- */
 
   sema_down (&lock->semaphore);
   lock->holder = thread_current ();
+
+  thread_current ()->lock_waiting = NULL;
 }
 
 /* Tries to acquires LOCK and returns true if successful or false

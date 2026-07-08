@@ -15,7 +15,7 @@ enum thread_status
   };
 
   void thread_sleep (int64_t ticks);
-  
+
 /* Thread identifier type.
    You can redefine this to whatever type you like. */
 typedef int tid_t;
@@ -95,6 +95,11 @@ struct thread
     /* Shared between thread.c and synch.c. */
     struct list_elem elem;              /* List element. */
     int64_t wakeup_tick;                 /* Tick to wake up thread. */
+    /* --- PRIORITY DONATION FIELDS --- */
+    int base_priority;                  /* Original priority (before donation). */
+    struct list locks;                  /* List of locks held by this thread. */
+    struct lock *lock_waiting;          /* The lock this thread is waiting for. */
+    /* -------------------------------- */
 #ifdef USERPROG
     /* Owned by userprog/process.c. */
     uint32_t *pagedir;                  /* Page directory. */

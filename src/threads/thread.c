@@ -19,6 +19,10 @@
    Used to detect stack overflow.  See the big comment at the top
    of thread.h for details. */
 #define THREAD_MAGIC 0xcd6abf4b
+void thread_check_wakeup (int64_t ticks);
+bool thread_priority_greater (const struct list_elem *a, const struct list_elem *b, void *aux);
+void thread_donate_priority (struct thread *t);
+void thread_resort_waiters (struct thread *t);
 
 /* List of processes in THREAD_READY state, that is, processes
    that are ready to run but not actually running. */
@@ -623,4 +627,32 @@ thread_priority_greater (const struct list_elem *a, const struct list_elem *b, v
   struct thread *t_a = list_entry (a, struct thread, elem);
   struct thread *t_b = list_entry (b, struct thread, elem);
   return t_a->priority > t_b->priority;
+}
+/* Donates priority to a thread holding a lock we need. */
+void
+thread_donate_priority (struct thread *t)
+{
+  /* If t's priority is lower than current thread's priority, update it */
+  if (t->priority < thread_current ()->priority)
+    {
+      t->priority = thread_current ()->priority;
+
+      /* NESTED DONATION: 
+         If thread t is waiting for a lock, donate to the owner of that lock. */
+      if (t->lock_waiting != NULL && t->lock_waiting->holder != NULL)
+        {
+          thread_donate_priority (t->lock_waiting->holder);
+        }
+    }
+}
+void
+thread_resort_waiters (struct thread *t)
+{
+  /* Only resort if the thread is actually blocked on a lock */
+  if (t->status == THREAD_BLOCKED && t->lock_waiting != NULL)
+    {
+        /* Re-sort the semaphore's list of waiters */
+        list_sort (&t->lock_waiting->semaphore.waiters, 
+                   thread_priority_greater, NULL);
+    }
 }
