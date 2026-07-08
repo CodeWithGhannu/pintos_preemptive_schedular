@@ -595,3 +595,21 @@ thread_sleep (int64_t ticks)
   thread_block ();
 
 }
+
+void thread_check_wakeup(int64_t ticks)
+{
+  struct list_elem *e = list_begin(&sleep_list);
+  while (e != list_end(&sleep_list))
+  {
+    struct thread *t = list_entry(e, struct thread, elem);
+    if (t->wakeup_tick <= ticks)
+    {
+      e = list_remove(e);
+      thread_unblock(t);
+    }
+    else
+    {
+      e = list_next(e);
+    }
+  }
+}

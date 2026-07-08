@@ -176,6 +176,7 @@ static void
 timer_interrupt (struct intr_frame *args UNUSED)
 {
   ticks++;
+  thread_check_wakeup(ticks);
   thread_tick ();
 }
 
