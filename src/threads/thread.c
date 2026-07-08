@@ -343,11 +343,22 @@ thread_foreach (thread_action_func *func, void *aux)
     }
 }
 
-/* Sets the current thread's priority to NEW_PRIORITY. */
+
 void
 thread_set_priority (int new_priority) 
 {
-  thread_current ()->priority = new_priority;
+  struct thread *cur = thread_current ();
+  
+  /* Update the base priority, not the effective priority immediately */
+  cur->base_priority = new_priority;
+  
+  /* If the thread has no donations, or the new base is higher than the donation, update effective priority */
+  if (list_empty (&cur->locks) || new_priority > cur->priority)
+    {
+      cur->priority = new_priority;
+    }
+    
+  /* Yield the CPU to check if a higher-priority thread is now ready */
   thread_yield ();
 }
 
@@ -617,6 +628,37 @@ void thread_check_wakeup(int64_t ticks)
       e = list_next(e);
     }
   }
+}
+/* Recalculates a thread's priority based on the locks it still holds. */
+void
+thread_update_priority (struct thread *t)
+{
+  /* Revert to base priority to start */
+  t->priority = t->base_priority;
+
+  if (!list_empty (&t->locks))
+    {
+      struct list_elem *e;
+      /* Iterate through all locks the thread currently holds */
+      for (e = list_begin (&t->locks); e != list_end (&t->locks); e = list_next (e))
+        {
+          struct lock *l = list_entry (e, struct lock, elem);
+          
+          /* If someone is waiting for this lock... */
+          if (!list_empty (&l->semaphore.waiters))
+            {
+              /* The waiters list is sorted, so the front has the highest priority */
+              struct list_elem *waiter_e = list_front (&l->semaphore.waiters);
+              struct thread *waiter = list_entry (waiter_e, struct thread, elem);
+              
+              /* Keep the highest priority found */
+              if (waiter->priority > t->priority)
+                {
+                  t->priority = waiter->priority;
+                }
+            }
+        }
+    }
 }
 
 /* Comparison function for priority ordering. 

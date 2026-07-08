@@ -212,6 +212,7 @@ lock_acquire (struct lock *lock)
   lock->holder = thread_current ();
 
   thread_current ()->lock_waiting = NULL;
+  list_push_front (&thread_current ()->locks, &lock->elem);
 }
 
 /* Tries to acquires LOCK and returns true if successful or false
@@ -244,6 +245,12 @@ lock_release (struct lock *lock)
 {
   ASSERT (lock != NULL);
   ASSERT (lock_held_by_current_thread (lock));
+
+  /* NEW: Remove the lock from our list */
+  list_remove (&lock->elem);
+  
+  /* NEW: Recalculate priority based on remaining locks */
+  thread_update_priority (thread_current ()); 
 
   lock->holder = NULL;
   sema_up (&lock->semaphore);
