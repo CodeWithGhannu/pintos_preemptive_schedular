@@ -83,6 +83,8 @@ typedef int tid_t;
    only because they are mutually exclusive: only a thread in the
    ready state is on the run queue, whereas only a thread in the
    blocked state is on a semaphore wait list. */
+struct lock;
+
 struct thread
   {
     /* Owned by thread.c. */
@@ -151,6 +153,9 @@ void thread_set_nice (int);
 int thread_get_recent_cpu (void);
 int thread_get_load_avg (void);
 void thread_update_priority (struct thread *t);
+void thread_check_wakeup (int64_t ticks);
+void thread_donate_priority (struct thread *t);
+bool thread_priority_greater (const struct list_elem *a, const struct list_elem *b, void *aux);
 /* MLFQS Functions */
 void thread_mlfqs_increment_recent_cpu (void);
 void thread_mlfqs_update_load_avg_and_recent_cpu (void);

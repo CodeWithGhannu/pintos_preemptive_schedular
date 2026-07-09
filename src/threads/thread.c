@@ -487,6 +487,11 @@ init_thread (struct thread *t, const char *name, int priority)
   t->stack = (uint8_t *) t + PGSIZE;
   t->priority = priority;
   t->magic = THREAD_MAGIC;
+  /* --- ADD THESE 3 LINES FOR PRIORITY DONATION --- */
+  t->base_priority = priority;
+  list_init (&t->locks);
+  t->lock_waiting = NULL;
+  /* ----------------------------------------------- */
   list_push_back (&all_list, &t->allelem);
 }
 
@@ -603,32 +608,43 @@ allocate_tid (void)
 /* Offset of `stack' member within `struct thread'.
    Used by switch.S, which can't figure it out on its own. */
 uint32_t thread_stack_ofs = offsetof (struct thread, stack);
-
-void
-thread_sleep (int64_t ticks)
+void thread_sleep (int64_t ticks)
 {
   struct thread *cur = thread_current ();
+  
+  /* Disable interrupts and save the previous interrupt state */
+  enum intr_level old_level = intr_disable (); 
+  
   cur->wakeup_tick = ticks;
   list_push_back (&sleep_list, &cur->elem);
   thread_block ();
-
+  
+  /* Restore the previous interrupt state */
+  intr_set_level (old_level);
 }
 
 void thread_check_wakeup(int64_t ticks)
 {
   struct list_elem *e = list_begin(&sleep_list);
+  
   while (e != list_end(&sleep_list))
   {
     struct thread *t = list_entry(e, struct thread, elem);
+    
+    /* 1. SAVE THE NEXT POINTER BEFORE DOING ANYTHING */
+    struct list_elem *next = list_next(e); 
+    
     if (t->wakeup_tick <= ticks)
     {
-      e = list_remove(e);
-      thread_unblock(t);
+      /* 2. Safely remove it without relying on the return value */
+      list_remove(e); 
+      
+      /* 3. Unblock it (which safely moves it to ready_list) */
+      thread_unblock(t); 
     }
-    else
-    {
-      e = list_next(e);
-    }
+    
+    /* 4. Move to the safely saved next element */
+    e = next; 
   }
 }
 /* Recalculates a thread's priority based on the locks it still holds. */
