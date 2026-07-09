@@ -203,7 +203,7 @@ src/
 
 # Author
 
-**Ghanendar Jurasia**
+**Ghanendar**
 
 Department of Computer Science & Engineering  
 **Indian Institute of Technology (BHU), Varanasi**
